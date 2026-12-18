@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import unittest
 
@@ -68,6 +69,36 @@ class TestVdsAndReport(unittest.TestCase):
         self.assertIn("Status: WARNING", report)
         self.assertNotIn("Status: SUCCESS", report)
         self.assertIn("saturation", report.lower())
+
+
+class TestCli(unittest.TestCase):
+    def _run(self, vdd, rd, rs, idss, vp):
+        root = os.path.dirname(os.path.dirname(__file__))
+        return subprocess.run(
+            [sys.executable, "jfet_self_bias_saturation.py",
+             "--vdd", str(vdd), "--rd", str(rd), "--rs", str(rs),
+             "--idss", str(idss), "--vp", str(vp)],
+            cwd=root, capture_output=True, text=True
+        )
+
+    def test_cli_success_case(self):
+        p = self._run(12, 1, 1, 8, -4)
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("Status: SUCCESS", p.stdout)
+        self.assertIn("IDQ = 2.000 mA", p.stdout)
+        self.assertIn("VDSQ = 8.000 V", p.stdout)
+
+    def test_cli_warning_when_saturation_fails(self):
+        p = self._run(3, 1, 1, 8, -4)
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("Status: WARNING", p.stdout)
+        self.assertIn("VDSQ = -1.000 V", p.stdout)
+        self.assertNotIn("Status: SUCCESS", p.stdout)
+
+    def test_cli_rejects_positive_vp(self):
+        p = self._run(12, 1, 1, 8, 4)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("VP", p.stderr)
 
 
 if __name__ == "__main__":

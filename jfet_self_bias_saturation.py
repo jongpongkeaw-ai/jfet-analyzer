@@ -9,7 +9,9 @@ Gate is grounded and IG ≈ 0, so VGS = -ID * RS.
 
 from __future__ import annotations
 
+import argparse
 import math
+import sys
 
 _OUT_OF_MODEL = "นอกช่วงที่โมเดล Shockley ใช้ได้ (ไม่มีจุดตัดที่ถูกต้องในช่วง VP ≤ VGS ≤ 0)"
 
@@ -146,3 +148,43 @@ def format_report(
             f"Detail: {note}",
         ]
     )
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse CLI flags: --vdd (V), --rd (kΩ), --rs (kΩ), --idss (mA), --vp (V)."""
+    parser = argparse.ArgumentParser(
+        description="N-channel JFET self-bias with VDS saturation check"
+    )
+    parser.add_argument("--vdd", type=float, required=True, help="VDD in V")
+    parser.add_argument("--rd", type=float, required=True, help="RD in kΩ")
+    parser.add_argument("--rs", type=float, required=True, help="RS in kΩ")
+    parser.add_argument("--idss", type=float, required=True, help="IDSS in mA")
+    parser.add_argument("--vp", type=float, required=True, help="VP in V (negative)")
+    return parser.parse_args()
+
+
+def main() -> int:
+    """Validate → solve → VDSQ → saturation check → report. Return exit code."""
+    args = parse_args()
+    try:
+        vdd_V, rd_kohm, rs_kohm, idss_mA, vp_V = validate_bias_inputs(
+            args.vdd, args.rd, args.rs, args.idss, args.vp
+        )
+        solved = solve_bias_root(idss_mA, vp_V, rs_kohm)
+        vdsq_V = compute_vdsq(vdd_V, solved["idq"], rd_kohm, rs_kohm)
+        ok, threshold_V, detail = check_saturation(vdsq_V, solved["vgsq"], vp_V)
+    except ValidationError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    print(
+        format_report(
+            vdd_V, rd_kohm, rs_kohm, idss_mA, vp_V,
+            solved["vgsq"], solved["idq"], vdsq_V, threshold_V, ok, detail,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
