@@ -30,6 +30,12 @@ class TestValidationAndRoot(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(ValidationError):
                 validate_bias_inputs(*values)
 
+    def test_rejects_non_finite_non_numeric_and_bool_values(self):
+        bad = ["abc", "", float("nan"), float("inf"), float("-inf"), True]
+        for value in bad:
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                validate_bias_inputs(value, 1, 1, 8, -4)
+
     def test_selects_physically_valid_root(self):
         r = solve_bias_root(8.0, -4.0, 1.0)
         self.assertAlmostEqual(r["vgsq"], -2.0, places=6)
