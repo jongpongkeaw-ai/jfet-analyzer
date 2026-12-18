@@ -91,3 +91,58 @@ def solve_bias_root(idss_mA: float, vp_V: float, rs_kohm: float) -> dict:
         raise ValidationError(_OUT_OF_MODEL)
 
     return {"vgsq": usable[0]["vgs"], "idq": usable[0]["id"], "roots": roots}
+
+
+def compute_vdsq(vdd_V: float, idq_mA: float, rd_kohm: float, rs_kohm: float) -> float:
+    """Return VDSQ_V = VDD_V - IDQ_mA*(RD_kohm + RS_kohm)."""
+    return vdd_V - idq_mA * (rd_kohm + rs_kohm)
+
+
+def check_saturation(vdsq_V: float, vgsq_V: float, vp_V: float) -> tuple[bool, float, str]:
+    """Return (ok, threshold_V, detail) for VDSQ >= VGSQ - VP."""
+    threshold_V = vgsq_V - vp_V
+    if vdsq_V <= 0.0:
+        return False, threshold_V, (
+            f"VDSQ = {vdsq_V:.3f} V <= 0 V; saturation assumption invalid"
+        )
+    if vdsq_V < threshold_V:
+        return False, threshold_V, (
+            f"VDSQ = {vdsq_V:.3f} V < VGSQ - VP = {threshold_V:.3f} V; "
+            "saturation assumption invalid"
+        )
+    return True, threshold_V, (
+        f"VDSQ = {vdsq_V:.3f} V >= VGSQ - VP = {threshold_V:.3f} V; "
+        "saturation assumption OK"
+    )
+
+
+def format_report(
+    vdd_V: float,
+    rd_kohm: float,
+    rs_kohm: float,
+    idss_mA: float,
+    vp_V: float,
+    vgsq_V: float,
+    idq_mA: float,
+    vdsq_V: float,
+    threshold_V: float,
+    ok: bool,
+    detail: str,
+) -> str:
+    """Return a unit-explicit report. Status is SUCCESS only when ok is true."""
+    status = "SUCCESS" if ok else "WARNING"
+    note = detail if ok else f"WARNING: {detail}"
+    return "\n".join(
+        [
+            "N-channel JFET self-bias (Shockley model)",
+            f"Inputs: VDD = {vdd_V:.3f} V, RD = {rd_kohm:.3f} kΩ, "
+            f"RS = {rs_kohm:.3f} kΩ, IDSS = {idss_mA:.3f} mA, VP = {vp_V:.3f} V",
+            "Model: VGS = -ID*RS; ID = IDSS*(1 - VGS/VP)^2, VP <= VGS <= 0",
+            f"IDQ = {idq_mA:.3f} mA",
+            f"VGSQ = {vgsq_V:.3f} V",
+            f"VDSQ = {vdsq_V:.3f} V",
+            f"Saturation limit VGSQ - VP = {threshold_V:.3f} V",
+            f"Status: {status}",
+            f"Detail: {note}",
+        ]
+    )

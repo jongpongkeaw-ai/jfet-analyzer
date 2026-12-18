@@ -3,7 +3,14 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-from jfet_self_bias_saturation import ValidationError, validate_bias_inputs, solve_bias_root
+from jfet_self_bias_saturation import (
+    ValidationError,
+    validate_bias_inputs,
+    solve_bias_root,
+    compute_vdsq,
+    check_saturation,
+    format_report,
+)
 
 
 class TestValidationAndRoot(unittest.TestCase):
@@ -34,6 +41,33 @@ class TestValidationAndRoot(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             solve_bias_root(1.0, -4.0, -0.1)
         self.assertIn("นอกช่วงที่โมเดล Shockley ใช้ได้", str(ctx.exception))
+
+
+class TestVdsAndReport(unittest.TestCase):
+    def test_compute_vdsq(self):
+        self.assertAlmostEqual(compute_vdsq(12.0, 2.0, 1.0, 1.0), 8.0)
+
+    def test_saturation_pass_and_fail(self):
+        ok, threshold, detail = check_saturation(8.0, -2.0, -4.0)
+        self.assertTrue(ok)
+        self.assertAlmostEqual(threshold, 2.0)
+        ok2, threshold2, detail2 = check_saturation(-1.0, -2.0, -4.0)
+        self.assertFalse(ok2)
+        self.assertAlmostEqual(threshold2, 2.0)
+        self.assertIn("VDSQ", detail2)
+
+    def test_format_report_success_has_units(self):
+        report = format_report(12, 1, 1, 8, -4, -2, 2, 8, 2, True, "VDSQ >= VGSQ - VP")
+        self.assertIn("Status: SUCCESS", report)
+        self.assertIn("IDQ = 2.000 mA", report)
+        self.assertIn("VGSQ = -2.000 V", report)
+        self.assertIn("VDSQ = 8.000 V", report)
+
+    def test_format_report_warning_not_success(self):
+        report = format_report(3, 1, 1, 8, -4, -2, 2, -1, 2, False, "VDSQ < VGSQ - VP")
+        self.assertIn("Status: WARNING", report)
+        self.assertNotIn("Status: SUCCESS", report)
+        self.assertIn("saturation", report.lower())
 
 
 if __name__ == "__main__":
