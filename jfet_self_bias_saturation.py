@@ -1,0 +1,93 @@
+"""N-channel JFET self-bias DC analysis with saturation check (stdlib only).
+
+Units are fixed and explicit: VDD_V (V), RD_kohm (kΩ), RS_kohm (kΩ),
+IDSS_mA (mA), VP_V (V, negative), VGSQ_V (V), IDQ_mA (mA), VDSQ_V (V).
+Since mA * kΩ = V, no unit conversion is needed.
+
+Gate is grounded and IG ≈ 0, so VGS = -ID * RS.
+"""
+
+from __future__ import annotations
+
+import math
+
+_OUT_OF_MODEL = "นอกช่วงที่โมเดล Shockley ใช้ได้ (ไม่มีจุดตัดที่ถูกต้องในช่วง VP ≤ VGS ≤ 0)"
+
+
+class ValidationError(ValueError):
+    """User-facing validation or model error."""
+
+
+def _check_number(name: str, value: float, unit: str) -> float:
+    """Return a finite float. Raises ValidationError for non-finite/non-numeric input."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValidationError(f"{name} ต้องเป็นตัวเลขที่จำกัด ({unit})")
+    return float(value)
+
+
+def validate_bias_inputs(
+    vdd_V: float,
+    rd_kohm: float,
+    rs_kohm: float,
+    idss_mA: float,
+    vp_V: float,
+) -> tuple[float, float, float, float, float]:
+    """Validate and return (VDD_V, RD_kohm, RS_kohm, IDSS_mA, VP_V)."""
+    vdd = _check_number("VDD", vdd_V, "V")
+    rd = _check_number("RD", rd_kohm, "kΩ")
+    rs = _check_number("RS", rs_kohm, "kΩ")
+    idss = _check_number("IDSS", idss_mA, "mA")
+    vp = _check_number("VP", vp_V, "V")
+
+    if vdd <= 0:
+        raise ValidationError(f"VDD ต้องมากกว่า 0 V (ได้รับ {vdd:g} V)")
+    if rd <= 0:
+        raise ValidationError(f"RD ต้องมากกว่า 0 kΩ (ได้รับ {rd:g} kΩ)")
+    if rs <= 0:
+        raise ValidationError(f"RS ต้องมากกว่า 0 kΩ (ได้รับ {rs:g} kΩ)")
+    if idss <= 0:
+        raise ValidationError(f"IDSS ต้องมากกว่า 0 mA (ได้รับ {idss:g} mA)")
+    if vp >= 0:
+        raise ValidationError(
+            f"VP ต้องเป็นค่าลบ (V) สำหรับ N-channel JFET (ได้รับ {vp:g} V)"
+        )
+    return vdd, rd, rs, idss, vp
+
+
+def solve_bias_root(idss_mA: float, vp_V: float, rs_kohm: float) -> dict:
+    """Solve Shockley + VGS=-ID*RS. Return the unique physical root and all roots.
+
+    Inputs: IDSS_mA (mA), VP_V (V, negative), RS_kohm (kΩ).
+    Output dict keys: vgsq (V), idq (mA), roots (list of vgs/id/valid).
+    Raises ValidationError when no unique root lies in VP ≤ VGS ≤ 0.
+    """
+    idss = _check_number("IDSS", idss_mA, "mA")
+    vp = _check_number("VP", vp_V, "V")
+    rs = _check_number("RS", rs_kohm, "kΩ")
+    if idss <= 0 or vp >= 0 or rs <= 0:
+        raise ValidationError(_OUT_OF_MODEL)
+
+    # ID = IDSS*(1 - VGS/VP)^2 and VGS = -ID*RS
+    # => a*VGS^2 + b*VGS + c = 0
+    a = idss / vp**2
+    b = 1.0 / rs - 2.0 * idss / vp
+    c = idss
+    disc = b * b - 4.0 * a * c
+    if disc < 0.0:
+        raise ValidationError(_OUT_OF_MODEL)
+
+    root_disc = math.sqrt(disc)
+    raw = [(-b - root_disc) / (2.0 * a), (-b + root_disc) / (2.0 * a)]
+
+    eps = 1e-9
+    roots: list[dict] = []
+    for vgs in raw:
+        id_mA = -vgs / rs
+        valid = (vp - eps <= vgs <= eps) and (-eps <= id_mA <= idss + eps)
+        roots.append({"vgs": vgs, "id": id_mA, "valid": valid})
+
+    usable = [r for r in roots if r["valid"]]
+    if len(usable) != 1:
+        raise ValidationError(_OUT_OF_MODEL)
+
+    return {"vgsq": usable[0]["vgs"], "idq": usable[0]["id"], "roots": roots}
