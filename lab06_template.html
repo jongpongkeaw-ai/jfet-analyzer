@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ENG29 2121 Lab 06 — FET Bias &amp; Q-Point Analyzer</title>
+<style>
+:root{--bg:#f4f8fb;--ink:#17344b;--navy:#103658;--teal:#0b7a70;--line:#cfdde8;--card:#fff;--muted:#4f6878;--warn:#a84f1f;--ok:#146b52;--bad:#b23a2d;}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 Tahoma,"Noto Sans Thai",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--navy);color:#fff;padding:22px 20px;border-bottom:5px solid #2aa89a}
+header h1{margin:0 0 6px;font-size:clamp(1.4rem,3vw,2.1rem);line-height:1.2}
+header p{margin:4px 0;color:#dcefee}
+.wrap{max-width:1480px;margin:0 auto;padding:16px}
+.grid{display:grid;grid-template-columns:390px minmax(0,1fr);gap:16px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h2{margin:0 0 10px;font-size:1.05rem;color:var(--navy)}
+.card h3{margin:14px 0 8px;font-size:.96rem;color:var(--navy)}
+label{display:block;font-size:.86rem;color:var(--muted);margin:8px 0 3px}
+input,select,button,textarea{font:inherit}
+input,select{width:100%;padding:8px 9px;border:1px solid #b9ccd8;border-radius:6px;background:#fff;color:var(--ink)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{padding:8px 12px;border:1px solid #7da8bf;border-radius:7px;background:#edf6fb;color:var(--navy);cursor:pointer;font-weight:700}
+button:hover{background:#e3f1f8}
+button.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+button.active{background:var(--navy);border-color:var(--navy);color:#fff}
+.small{font-size:.84rem;color:var(--muted)}
+.status{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#f7fafc;margin-bottom:10px}
+.status.ok{background:#ecf8f2;border-color:#9fd0bb;color:var(--ok)}
+.status.warn{background:#fff6ef;border-color:#efc8a8;color:var(--warn)}
+.status.bad{background:#fdeeed;border-color:#efb8b2;color:var(--bad)}
+.kv{display:grid;grid-template-columns:170px 1fr;gap:4px 10px;font-size:.92rem}
+.kv .k{color:var(--muted)} .kv .v{font-weight:700;color:var(--navy)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#eef4f8;color:var(--navy)}
+.plots{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.plotbox{border:1px solid var(--line);border-radius:8px;background:#fbfdff;padding:8px;min-width:0}
+.plotbox h3{margin:2px 0 8px;font-size:.95rem}
+svg{width:100%;height:auto;display:block;background:#fff;border:1px solid #e3ebf0;border-radius:6px}
+.legend{font-size:.8rem;color:var(--muted);margin-top:6px}
+.eq{font-family:Cambria Math,Georgia,serif;background:#f6fafc;border:1px solid #dbe7ee;border-radius:6px;padding:8px 10px;margin:6px 0;overflow-wrap:anywhere}
+details{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fcfdff;margin-top:10px}
+summary{cursor:pointer;font-weight:700;color:var(--navy)}
+.warnlist{margin:6px 0 0;padding-left:18px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#eef5f8;border:1px solid #d4e3ec;font-size:.78rem;color:var(--muted);margin-left:6px}
+.footer{margin-top:14px;color:var(--muted);font-size:.84rem}
+@media (max-width:1100px){.grid{grid-template-columns:1fr}.plots{grid-template-columns:1fr}}
+@media (max-width:640px){.row,.row3,.kv{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>ENG29 2121 · Lab 06 — FET Bias &amp; Q-Point Analyzer</h1>
+  <p>วิเคราะห์ DC Bias ของ N-channel JFET / d-MOSFET / e-MOSFET (EE01–EE09) พร้อมกราฟ Transfer + Bias Line, Drain Load Line และตรวจ Operating Region</p>
+  <p class="small" style="color:#cde3e8">หน่วย: V, kΩ, mA, mA/V² (mA·kΩ = V) | อ้างอิงกราวด์ที่ Source ตามรูปแบบวงจร</p>
+</header>
+<div class="wrap">
+  <div class="grid">
+    <section class="card">
+      <h2>1) เลือกกรณีและพารามิเตอร์</h2>
+      <label for="preset">โหลดชุดทดสอบอ้างอิง / Preset</label>
+      <select id="preset"></select>
+      <div class="btns" id="quickPresets"></div>
+      <div class="btns">
+        <button class="primary" id="btnLoad">โหลด preset</button>
+        <button id="btnReset">รีเซ็ตค่าฟอร์ม</button>
+      </div>
+      <p class="small" id="presetNote"></p>
+
+      <h3>อุปกรณ์และวงจร</h3>
+      <div class="row">
+        <div>
+          <label for="deviceType">ชนิด FET</label>
+          <select id="deviceType">
+            <option value="jfet">JFET (N-channel)</option>
+            <option value="dmos">d-MOSFET (N-channel, depletion)</option>
+            <option value="emos">e-MOSFET (N-channel, enhancement)</option>
+          </select>
+        </div>
+        <div>
+          <label for="mode">รูปแบบ Bias</label>
+          <select id="mode">
+            <option value="fixed">Fixed Bias</option>
+            <option value="self">Self-Bias</option>
+            <option value="divider">Voltage-Divider Bias</option>
+            <option value="feedback">Drain-to-Gate Feedback</option>
+          </select>
+        </div>
+      </div>
+      <label for="caseId">รหัสกรณี EE01–EE09</label>
+      <select id="caseId">
+        <option value="EE01">EE01 JFET Fixed</option>
+        <option value="EE02">EE02 JFET Self-Bias</option>
+        <option value="EE03">EE03 JFET Voltage Divider</option>
+        <option value="EE04">EE04 d-MOSFET Fixed</option>
+        <option value="EE05">EE05 d-MOSFET Self-Bias</option>
+        <option value="EE06">EE06 d-MOSFET Voltage Divider</option>
+        <option value="EE07">EE07 e-MOSFET Fixed</option>
+        <option value="EE08">EE08 e-MOSFET Voltage Divider</option>
+        <option value="EE09">EE09 e-MOSFET Drain Feedback</option>
+      </select>
+
+      <h3>พารามิเตอร์วงจร</h3>
+      <div class="row">
+        <div><label for="vdd">VDD (V)</label><input id="vdd" type="number" step="any"></div>
+        <div><label for="vg">VG / VGG (V) <span class="small">(Fixed)</span></label><input id="vg" type="number" step="any"></div>
+      </div>
+      <div class="row3">
+        <div><label for="rd">RD (kΩ)</label><input id="rd" type="number" step="any" min="0"></div>
+        <div><label for="rs">RS (kΩ)</label><input id="rs" type="number" step="any" min="0"></div>
+        <div><label for="rg">RG (kΩ)</label><input id="rg" type="number" step="any" min="0"></div>
+      </div>
+      <div class="row">
+        <div><label for="r1">R1 (kΩ) <span class="small">(Divider)</span></label><input id="r1" type="number" step="any" min="0"></div>
+        <div><label for="r2">R2 (kΩ) <span class="small">(Divider)</span></label><input id="r2" type="number" step="any" min="0"></div>
+      </div>
+
+      <h3>พารามิเตอร์อุปกรณ์</h3>
+      <div id="jfetParams">
+        <div class="row">
+          <div><label for="idss">IDSS (mA)</label><input id="idss" type="number" step="any" min="0"></div>
+          <div><label for="vp">VP = VGS(off) (V, ค่าลบ)</label><input id="vp" type="number" step="any"></div>
+        </div>
+      </div>
+      <div id="emosParams" style="display:none">
+        <div class="row">
+          <div><label for="vt">VT (V)</label><input id="vt" type="number" step="any"></div>
+          <div><label for="k">K (mA/V²)</label><input id="k" type="number" step="any" min="0"></div>
+        </div>
+      </div>
+
+      <div class="btns">
+        <button class="primary" id="btnCalc">คำนวณ Q-point</button>
+        <button id="btnExample">ทดสอบ Sensitivity</button>
+      </div>
+      <p class="small">ปรับค่าอินพุตแล้วผลตัวเลข สถานะ และกราฟจะอัปเดตทันทีจากชุด Input ปัจจุบัน (ไม่ใช้ค่าค้าง ER-01/ER-03) ค่า R<sub>G</sub> ไม่ส่งผลต่อ DC เมื่อ I<sub>G</sub>≈0 แต่แสดงให้ตรงตามวงจรจริง</p>
+    </section>
+
+    <section class="card">
+      <h2>2) ผลลัพธ์ Q-point และสถานะ</h2>
+      <div id="statusBox" class="status">กำลังคำนวณ...</div>
+      <div class="kv" id="resultKv"></div>
+      <div id="warnings"></div>
+
+      <details open>
+        <summary>ขั้นตอนสมการ / การแทนค่า</summary>
+        <div id="steps" class="small" style="margin-top:8px"></div>
+      </details>
+
+      <details>
+        <summary>คำตอบสั้น ๆ สำหรับคำถามสรุปการเรียนรู้ทั้ง 5 ข้อ</summary>
+        <div id="learning" class="small" style="margin-top:8px"></div>
+      </details>
+    </section>
+  </div>
+
+  <div class="plots" style="margin-top:16px">
+    <section class="card plotbox">
+      <h3>A. Device Transfer Characteristic + Bias Line (I<sub>D</sub> vs V<sub>GS</sub>)</h3>
+      <svg id="plotTransfer" viewBox="0 0 760 460" role="img" aria-label="Transfer curve and bias line graph"></svg>
+      <div class="legend" id="legendA"></div>
+    </section>
+    <section class="card plotbox">
+      <h3>B. DC Drain Load Line + Q-point (I<sub>D</sub> vs V<sub>DS</sub>)</h3>
+      <svg id="plotLoad" viewBox="0 0 760 460" role="img" aria-label="DC load line graph"></svg>
+      <div class="legend" id="legendB"></div>
+    </section>
+  </div>
+
+  <div class="grid" style="margin-top:16px">
+    <section class="card">
+      <h2>3) Schematic (SVG) ตรงตามชนิดอุปกรณ์และวงจร</h2>
+      <svg id="schematic" viewBox="0 0 760 420" role="img" aria-label="Circuit schematic"></svg>
+      <p class="small" id="schematicNote"></p>
+    </section>
+    <section class="card">
+      <h2>4) ตารางสรุปค่าที่ใช้และผลตรวจ</h2>
+      <div style="overflow:auto">
+        <table>
+          <thead><tr><th>รายการ</th><th>ค่า</th><th>หน่วย / หมายเหตุ</th></tr></thead>
+          <tbody id="summaryTable"></tbody>
+        </table>
+      </div>
+      <div class="footer">หมายเหตุ: ใช้แบบจำลอง DC เบื้องต้น (Shockley / square-law) และตรวจเงื่อนไข Operating Region ทุกครั้ง หากไม่ผ่านเงื่อนไข ระบบจะแสดง Warning/Cutoff และไม่ประกาศว่า MODEL_VALID</div>
+    </section>
+  </div>
+</div>
+
+<script type="module">
+/*__ENGINE_AND_UI__*/
+</script>
+</body>
+</html>
